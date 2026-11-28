@@ -1,5 +1,10 @@
 # bootc-migrate
 
+> **Development moved to [tuna-os/media-writer](https://github.com/tuna-os/media-writer)**
+> (`bootc-migrate/`). Releases from v0.7.0 on are there, tagged
+> `bootc-migrate-v*`. This repository keeps its history and the releases up to
+> v0.6.0.
+
 [![CI](https://github.com/tuna-os/bootc-migrate/actions/workflows/ci.yml/badge.svg)](https://github.com/tuna-os/bootc-migrate/actions/workflows/ci.yml)
 [![E2E](https://github.com/tuna-os/bootc-migrate/actions/workflows/e2e-tests.yml/badge.svg?branch=main)](https://github.com/tuna-os/bootc-migrate/actions/workflows/e2e-tests.yml?query=branch%3Amain)
 
