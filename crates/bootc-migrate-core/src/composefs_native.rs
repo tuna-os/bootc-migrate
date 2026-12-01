@@ -310,15 +310,10 @@ mod tests {
         tar
     }
 
-    /// Full create+seal integration against a real repository: fabricate a
-    /// one-layer OCI image via the crate's own import/write APIs, then drive
-    /// the trait methods the way phase 3 does.
-    #[test]
-    fn create_and_seal_against_a_real_store() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = NativeStore::new(dir.path().join("repo"));
+    /// Fabricate a one-layer tagged OCI image in `store` via the crate's own
+    /// import/write APIs and return its pulled config digest.
+    fn fabricate_image(store: &NativeStore) -> String {
         let repo = store.repo().unwrap();
-
         // Layer: import the tar under its diff_id (sha256 of the bytes).
         let tar = minimal_tar();
         let diff_id = sha256_ref(&tar);
@@ -371,6 +366,18 @@ mod tests {
         )
         .unwrap();
         composefs_oci::oci_image::tag_image(&repo, &manifest_digest, "xgen-test").unwrap();
+        config_digest
+    }
+
+    /// Full create+seal integration against a real repository: fabricate a
+    /// one-layer OCI image via the crate's own import/write APIs, then drive
+    /// the trait methods the way phase 3 does.
+    #[test]
+    fn create_and_seal_against_a_real_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = NativeStore::new(dir.path().join("repo"));
+        let repo = store.repo().unwrap();
+        let config_digest = fabricate_image(&store);
 
         // Phase-3 shape: create_image returns the EROFS fs-verity digest as
         // bare sha512 hex (what VerityDigest/`composefs=` expect).
@@ -403,6 +410,29 @@ mod tests {
 
         // And the store still verifies clean.
         store.verify_store_integrity("unused").unwrap();
+    }
+
+    /// Reproducibility boundary (issue #468): two independent fresh stores fed
+    /// byte-identical inputs must agree on every *content-derived* identity —
+    /// pulled config digest, EROFS fs-verity digest (the `composefs=` value)
+    /// and sealed config digest. Per-store state (path, object-store layout,
+    /// creation times) is intentionally not compared.
+    #[test]
+    fn identical_inputs_in_two_fresh_stores_yield_identical_identities() {
+        let identities = |dir: &tempfile::TempDir| {
+            let store = NativeStore::new(dir.path().join("repo"));
+            let config = fabricate_image(&store);
+            let erofs = store.create_image("unused", &config).unwrap();
+            let sealed = store.seal_image("unused", &config).unwrap();
+            store.verify_store_integrity("unused").unwrap();
+            (config, erofs, sealed)
+        };
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        assert_ne!(a.path(), b.path());
+        let (ia, ib) = (identities(&a), identities(&b));
+        assert_eq!(ia.0, ib.0, "pulled config digest differs between stores");
+        assert_eq!(ia.1, ib.1, "EROFS fs-verity digest differs between stores");
+        assert_eq!(ia.2, ib.2, "sealed config digest differs between stores");
     }
 
     #[test]
