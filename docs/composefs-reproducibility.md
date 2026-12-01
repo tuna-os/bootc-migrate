@@ -1,9 +1,9 @@
 # ComposeFS reproducibility boundary
 
-Scope: what `bootc-migrate` expects to be identical when the same image is
-imported into two independent composefs stores, and what is expected to vary.
-This is an evaluation record (issue #468), not a claim that sealing is broken
-and not a signed provenance statement.
+Scope: what `bootc-migrate` expects to stay the same when it imports one
+image into two separate stores of composefs, and what can change. This is an
+evaluation record (issue #468). It does not claim that the seal fails. It is not
+a signed provenance statement.
 
 ## Content-derived identities (expected stable)
 
@@ -16,34 +16,35 @@ version and transform options) and the same configuration:
 | EROFS fs-verity digest | `create_image` (`composefs_native.rs`): the sha512 of the EROFS built from the layers | The `composefs=` karg value |
 | Sealed config digest | `seal_image`: the pulled config plus the fs-verity label, written back as a splitstream | The identifier recorded for boot-time lookup |
 
-The sealed config digest differs from the pulled config digest by design: it
-gained the seal label. That is not a reproducibility failure.
+The digest of the sealed config differs from the digest of the pulled config by
+design. It includes the seal label. This is not a reproducibility failure.
 
 ## Machine- and run-specific state (expected to vary, not compared)
 
 - Repository path, object-store fan-out layout, and file times on disk.
-- Which objects were already present (a resumed migration reuses them).
+- Which objects were already present. When a migration resumes, it reuses them.
 - Migration state: `/etc`, `/var`, `/home` contents, the ESP, boot entries,
-  and the machine-id are per host and are not part of any digest above.
+  and the machine-id. These are per host and are not part of any digest above.
 - Timestamps and logs written by the migration run.
 
 ## Writer differences
 
 The legacy `cfsctl`-style writer and the native writer use different
-composefs-oci generations and transform options (the native path pins the
-default allowlist-only xattr filtering, which reproduces the composefs-oci 0.7
-digest). The same image can therefore yield different EROFS digests under the
-two writers. A cross-writer digest difference is expected and is not treated
-as a failure; only same-writer comparisons are meaningful. The target-image
-generation selection in `composefs.rs` picks the writer.
+composefs-oci generations and different transform options. The native path pins
+the default xattr filter that allows only listed names, and this filter
+reproduces the composefs-oci 0.7 digest. The two writers can give different EROFS
+digests for the same image. Such a difference is expected and is not a failure.
+Compare digests from the same writer only. The target-image generation selection
+in `composefs.rs` picks the writer.
 
 ## What is checked
 
 `composefs_native::tests::identical_inputs_in_two_fresh_stores_yield_identical_identities`
-fabricates the same one-layer image in two fresh temporary stores and asserts
-that the pulled config digest, the EROFS fs-verity digest and the sealed config
-digest match, and that each store passes `verify_store_integrity`. It sits next
-to `create_and_seal_against_a_real_store`, which covers one store end to end.
+builds the same one-layer image in two new temporary stores. It asserts that
+these three digests match: the pulled config, the EROFS fs-verity and the sealed
+config. It also asserts that each store passes `verify_store_integrity`. The test
+sits next to `create_and_seal_against_a_real_store`. That test covers the full
+life of one store.
 
 ## What is not covered
 
@@ -51,5 +52,6 @@ to `create_and_seal_against_a_real_store`, which covers one store end to end.
   nodes; the fixture is a single minimal layer.
 - Whether a migrated guest boots. Compatibility needs the disposable-VM e2e
   scenarios (see `testing.md`); this document does not claim it.
-- No timestamp or other writer change is proposed: no divergence was observed
-  to justify one. No cosign keys or public attestations are introduced.
+- This work proposes no timestamp change or other writer change. No divergence
+  appeared that would justify one. This work adds no cosign keys and no public
+  attestations.
